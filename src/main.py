@@ -21,12 +21,12 @@ if __name__ == '__main__':
 
     # Generate the code now
     target_index = 0
+    sorted_targets = sorted(project_data['targets'], key=lambda t: t['layerOrder'])
     os.makedirs('generated/sprites/', exist_ok=True)
-    for target in project_data['targets']:
+    for target in sorted_targets:
         with open(f'generated/sprites/Sprite{target_index}.cpp', 'w') as f:
             f.write(generate_sprite_cpp(target, target_index))
         target_index += 1
-    generate_register_cpp(project_data['targets'])
+    generate_register_cpp(sorted_targets)
     with open('generated/RegisterSprites.cpp', 'w') as f:
-        sorted_targets = sorted(project_data['targets'], key=lambda t: t['layerOrder'])
         f.write(generate_register_cpp(sorted_targets))
