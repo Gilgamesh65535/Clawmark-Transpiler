@@ -16,6 +16,14 @@
 #include "blocks/Sensing.hpp"
 #include "blocks/Sound.hpp"
 
+{% for declaration in procedure_declarations %}
+{{ declaration }}
+{% endfor %}
+
+{% for fn in procedure_functions %}
+{{ fn }}
+{% endfor %}
+
 {% for thread in threads %}
 {% set thread_index = loop.index0 %}
 static ThreadStatus Sprite{{ sprite_index }}_script{{ thread_index }}(Thread& thread) {
