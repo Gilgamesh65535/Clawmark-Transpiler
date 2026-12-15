@@ -1,3 +1,5 @@
+from cpp_util import cpp_str
+
 def generate_cpp_expression(block):
     '''Converts a reporter block or literal into a C++ expression string.'''
 
@@ -8,7 +10,7 @@ def generate_cpp_expression(block):
         elif isinstance(v, bool):
             return 'true' if v else 'false'
         else:
-            return f'std::string("{v}")'
+            return f'std::string({cpp_str(v)})'
 
     opcode = block['opcode']
 
@@ -55,7 +57,7 @@ def generate_cpp_expression(block):
     elif opcode == 'sensing_of':
         property = block['fields']['PROPERTY'][0]
         object_name = generate_cpp_expression(block['inputs']['OBJECT'])
-        return f'Sensing::getAttributeOf("{property}", {object_name})'
+        return f'Sensing::getAttributeOf({cpp_str(property)}, {object_name})'
     elif opcode == 'sensing_mousex':
         return 'Sensing::getMouseX()'
     elif opcode == 'sensing_mousey':
@@ -67,7 +69,7 @@ def generate_cpp_expression(block):
         return f'Sensing::getKeyPressed({key})'
     elif opcode == 'sensing_current':
         current_menu = block['fields']['PROPERTY'][0]
-        return f'Sensing::current("{current_menu}")'
+        return f'Sensing::current({cpp_str(current_menu)})'
     elif opcode == 'sensing_dayssince2000':  # WE <3 THE DAYS SINCE 2000 BLOCK!!!
         return 'Sensing::daysSince2000()'
     elif opcode == 'sensing_loudness':
@@ -119,7 +121,7 @@ def generate_cpp_expression(block):
     elif opcode == 'operator_not':
         operand = block.get('inputs', {}).get('OPERAND')
         if operand is None:
-            return 'false'
+            return 'true'
         return f'Operators::not_({generate_cpp_expression(operand)})'
     elif opcode == 'operator_random':
         from_ = generate_cpp_expression(block['inputs']['FROM'])
@@ -150,30 +152,30 @@ def generate_cpp_expression(block):
     elif opcode == 'operator_mathop':
         operator = block['fields']['OPERATOR'][0]
         operand = generate_cpp_expression(block['inputs']['NUM'])
-        return f'Operators::mathOp("{operator}", {operand})'
+        return f'Operators::mathOp({cpp_str(operator)}, {operand})'
 
     # Data
     elif opcode == 'data_variable':
-        var_name = block['fields']['VARIABLE'][0]
-        return f'Data::getVariable(target, "{var_name}")'
+        var_id = block['fields']['VARIABLE'][1]
+        return f'Data::getVariable(target, {cpp_str(var_id)})'
     elif opcode == 'data_listcontents':
-        list_name = block['fields']['LIST'][0]
-        return f'Data::getListContents(target, "{list_name}")'
+        list_id = block['fields']['LIST'][1]
+        return f'Data::getListContents(target, {cpp_str(list_id)})'
     elif opcode == 'data_itemoflist':
         index = generate_cpp_expression(block['inputs']['INDEX'])
-        list_name = block['fields']['LIST'][0]
-        return f'Data::getItemOfList(target, "{list_name}", {index})'
+        list_id = block['fields']['LIST'][1]
+        return f'Data::getItemOfList(target, {cpp_str(list_id)}, {index})'
     elif opcode == 'data_itemnumoflist':
-        list_name = block['fields']['LIST'][0]
+        list_id = block['fields']['LIST'][1]
         item = generate_cpp_expression(block['inputs']['ITEM'])
-        return f'Data::getItemNumOfList(target, "{list_name}", {item})'
+        return f'Data::getItemNumOfList(target, {cpp_str(list_id)}, {item})'
     elif opcode == 'data_lengthoflist':
-        list_name = block['fields']['LIST'][0]
-        return f'Data::lengthOfList(target, "{list_name}")'
+        list_id = block['fields']['LIST'][1]
+        return f'Data::lengthOfList(target, {cpp_str(list_id)})'
     elif opcode == 'data_listcontainsitem':
-        list_name = block['fields']['LIST'][0]
+        list_id = block['fields']['LIST'][1]
         item = generate_cpp_expression(block['inputs']['ITEM'])
-        return f'Data::listContainsItem(target, "{list_name}", {item})'
+        return f'Data::listContainsItem(target, {cpp_str(list_id)}, {item})'
 
     # Procedures
     elif opcode in ('argument_reporter_string_number', 'argument_reporter_boolean'):

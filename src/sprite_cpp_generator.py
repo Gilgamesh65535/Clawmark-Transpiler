@@ -1,7 +1,9 @@
 import jinja2
 import json
+import math
 import re
 
+from cpp_util import cpp_str
 import expression_generator
 import statement_generator
 
@@ -38,13 +40,23 @@ def hat_type_to_cpp(opcode):
 
 template_env.filters['hat_type_to_cpp'] = hat_type_to_cpp
 
+def cpp_double(v):
+    '''Prints a float as valid C++, including infinity and NaN.'''
+    if math.isnan(v):
+        return 'std::numeric_limits<double>::quiet_NaN()'
+    if math.isinf(v):
+        inf = 'std::numeric_limits<double>::infinity()'
+        return inf if v > 0 else f'(-{inf})'
+    return repr(v)
+
 def value_to_cpp(value):
     if isinstance(value, bool):
-        return str(value).lower()
+        return 'true' if value else 'false'
     elif isinstance(value, (int, float)):
-        return f"{float(value)}"
+        return cpp_double(float(value))
     elif isinstance(value, str):
-        return f'"{value}"'
+        return f'std::string({cpp_str(value)})'
+    raise TypeError(f'value_to_cpp: unsupported value {value!r} ({type(value).__name__})')
 
 def proccode_to_fn_name(proccode, sprite_index, proc_index):
     '''Turns a proccode into a unique, valid C++ function name.'''
@@ -53,6 +65,13 @@ def proccode_to_fn_name(proccode, sprite_index, proc_index):
     name = re.sub(r'_+', '_', name).strip('_')
     base = f'sprite{sprite_index}_proc{proc_index}'
     return f'{base}_{name}' if name else base
+
+def iter_blocks(blocks):
+    '''Yields (id, block) for real blocks only.
+    Scratch stores loose variable/list reporters as lists, not dicts. Skip them.'''
+    for block_id, block in blocks.items():
+        if isinstance(block, dict):
+            yield block_id, block
 
 def resolve_input(input_value, blocks):
     inner = input_value[1]
@@ -151,7 +170,7 @@ def generate_procedure_function(proc, all_blocks, procedures):
 def generate_threads(blocks):
     threads = []
 
-    for block_id, block in blocks.items():
+    for block_id, block in iter_blocks(blocks):
         if block['opcode'] in hat_blocks and block['next'] is not None:
             match_fields = {}
 
@@ -186,9 +205,9 @@ def generate_sprite_cpp(target, index):
 
     # Build the procedure lookup: proccode -> everything the call sites and body generator need
     procedures = {}
-    for block in blocks.values():
-        if not isinstance(block, dict) or block['opcode'] != 'procedures_definition':
-            continue  # (top-level variable reporters are stored as lists, not dicts)
+    for block_id, block in iter_blocks(blocks):
+        if block['opcode'] != 'procedures_definition':
+            continue  # Skip non-procedure-definition blocks
         prototype = blocks[block['inputs']['custom_block'][1]]
         mutation = prototype['mutation']
         proccode = mutation['proccode']
@@ -229,15 +248,11 @@ def generate_register_cpp(targets):
     template = template_env.get_template('register.cpp.jinja')
     return template.render(targets=targets)
 
-def cpp_string(value):
-    return str(value).replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
-
 def match_fields_to_cpp(match_fields):
-    entries = []
-    for field_name, field_value in match_fields.items():
-        entries.append(f'{{"{cpp_string(field_name)}", "{cpp_string(field_value)}"}}')
+    entries = [f'{{{cpp_str(k)}, {cpp_str(v)}}}' for k, v in match_fields.items()]
     if not entries:
         return '{}'
     return 'std::unordered_map<std::string, std::string>{' + ', '.join(entries) + '}'
 
 template_env.filters['match_fields_to_cpp'] = match_fields_to_cpp
+template_env.filters['cpp_str'] = cpp_str

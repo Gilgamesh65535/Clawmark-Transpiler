@@ -1,6 +1,8 @@
 import re
 from expression_generator import generate_cpp_expression
 
+from cpp_util import cpp_str
+
 def sanitize_cpp_name(name):
     '''Turns a Scratch parameter name into a valid C++ identifier.'''
     return re.sub(r'[^a-zA-Z0-9_]', '_', name).strip('_') or 'param'
@@ -38,8 +40,8 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             direction = generate_cpp_expression(block['inputs']['DIRECTION'])
             lines.append(f'        Motion::pointInDirection(target, {direction});')
         elif opcode == 'motion_pointtowards':
-            target = generate_cpp_expression(block['inputs']['TOWARDS'])
-            lines.append(f'        Motion::pointTowards(target, {target});')
+            towards = generate_cpp_expression(block['inputs']['TOWARDS'])
+            lines.append(f'        Motion::pointTowards(target, {towards});')
         elif opcode == 'motion_glidesecstoxy':
             secs = generate_cpp_expression(block['inputs']['SECS'])
             x = generate_cpp_expression(block['inputs']['X'])
@@ -47,8 +49,8 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'        Motion::glide(target, {secs}, {x}, {y});')
         elif opcode == 'motion_glideto':
             secs = generate_cpp_expression(block['inputs']['SECS'])
-            target = generate_cpp_expression(block['inputs']['TO'])
-            lines.append(f'        Motion::glideTo(target, {secs}, {target});')
+            to = generate_cpp_expression(block['inputs']['TO'])
+            lines.append(f'        Motion::glideTo(target, {secs}, {to});')
         elif opcode == 'motion_ifonedgebounce':
             lines.append(f'        Motion::ifOnEdgeBounce(target);')
         elif opcode == 'motion_setrotationstyle':
@@ -113,11 +115,11 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
         elif opcode == 'looks_changeeffectby':
             effect = block['fields']['EFFECT'][0]
             change = generate_cpp_expression(block['inputs']['CHANGE'])
-            lines.append(f'        Looks::changeEffect(target, "{effect}", {change});')
+            lines.append(f'        Looks::changeEffect(target, {cpp_str(effect)}, {change});')
         elif opcode == 'looks_seteffectto':
             effect = block['fields']['EFFECT'][0]
             value = generate_cpp_expression(block['inputs']['VALUE'])
-            lines.append(f'        Looks::setEffect(target, "{effect}", {value});')
+            lines.append(f'        Looks::setEffect(target, {cpp_str(effect)}, {value});')
         elif opcode == 'looks_cleargraphiceffects':
             lines.append(f'        Looks::clearEffects(target);')
         elif opcode == 'looks_changesizeby':
@@ -128,11 +130,11 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'        Looks::setSize(target, {size});')
         elif opcode == 'looks_gotofrontback':
             front_back = block['fields']['FRONT_BACK'][0]
-            lines.append(f'        Looks::goToFrontBack(target, "{front_back}");')
+            lines.append(f'        Looks::goToFrontBack(target, {cpp_str(front_back)});')
         elif opcode == 'looks_goforwardbackwardlayers':
             forward_backward = block['fields']['FORWARD_BACKWARD'][0]
             layers = generate_cpp_expression(block['inputs']['NUM'])
-            lines.append(f'        Looks::goForwardBackwardLayers(target, "{forward_backward}", {layers});')
+            lines.append(f'        Looks::goForwardBackwardLayers(target, {cpp_str(forward_backward)}, {layers});')
 
         # Sound
         elif opcode == 'sound_play':
@@ -144,7 +146,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'        Sensing::resetTimer();')
         elif opcode == 'sensing_setdragmode':
             drag_mode = block['fields']['DRAG_MODE'][0]
-            lines.append(f'        Sensing::setDragMode(target, "{drag_mode}");')
+            lines.append(f'        Sensing::setDragMode(target, {cpp_str(drag_mode)});')
         elif opcode == 'sensing_askandwait':
             question = generate_cpp_expression(block['inputs']['QUESTION'])
             lines.append(f'        Sensing::askAndWait(target, {question});')
@@ -184,6 +186,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'    case {st}:')
             lines.append(f'        if (!Cast::toBoolean({condition})) {{')
             lines.append(f'            thread.state = {st};')
+            lines.append('            if (thread.warpShouldContinue()) continue;')
             lines.append('            return ThreadStatus::YIELD;')
             lines.append('        }')
         elif opcode == 'control_repeat':
@@ -226,6 +229,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append('                break;')
             lines.append('            }')
             lines.append(f'        thread.state = {loop_state};')
+            lines.append('        if (thread.warpShouldContinue()) continue;')  # warp mode: no yield between iterations
             lines.append('        return ThreadStatus::YIELD;')
             lines.append(f'    case {after_state}:')
         elif opcode == 'control_repeat_until':
@@ -241,6 +245,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append('        }')
             lines += generate_cpp_statements(block['inputs'].get('SUBSTACK', []), all_blocks, state_counter, procedures)
             lines.append(f'        thread.state = {loop_state};')
+            lines.append('        if (thread.warpShouldContinue()) continue;')  # warp mode: no yield between iterations
             lines.append('        return ThreadStatus::YIELD;')
             lines.append(f'    case {after_state}:')
         elif opcode == 'control_forever':
@@ -249,6 +254,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'    case {loop_state}:')
             lines += generate_cpp_statements(block['inputs'].get('SUBSTACK', []), all_blocks, state_counter, procedures)
             lines.append(f'        thread.state = {loop_state};')
+            lines.append('        if (thread.warpShouldContinue()) continue;')  # warp mode: no yield between iterations
             lines.append('        return ThreadStatus::YIELD;')
         elif opcode == 'control_if':
             state_counter[0] += 1
@@ -284,7 +290,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'    case {after_state}:')
         elif opcode == 'control_stop':
             stop_option = block['fields']['STOP_OPTION'][0]
-            lines.append(f'        Control::stop(thread, std::string("{stop_option}"));')
+            lines.append(f'        Control::stop(thread, std::string({cpp_str(stop_option)}));')
             lines.append(f'        return ThreadStatus::DONE;')
         elif opcode == 'control_create_clone_of':
             clone_target = generate_cpp_expression(block['inputs']['CLONE_OPTION'])
@@ -294,46 +300,46 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
 
         # Data
         elif opcode == 'data_setvariableto':
-            var_name = block['fields']['VARIABLE'][0]
+            var_id = block['fields']['VARIABLE'][1]
             value = generate_cpp_expression(block['inputs']['VALUE'])
-            lines.append(f'        Data::setVariableTo(target, "{var_name}", {value});')
+            lines.append(f'        Data::setVariableTo(target, {cpp_str(var_id)}, {value});')
         elif opcode == 'data_changevariableby':
-            var_name = block['fields']['VARIABLE'][0]
+            var_id = block['fields']['VARIABLE'][1]
             value = generate_cpp_expression(block['inputs']['VALUE'])
-            lines.append(f'        Data::changeVariableBy(target, "{var_name}", {value});')
+            lines.append(f'        Data::changeVariableBy(target, {cpp_str(var_id)}, {value});')
         elif opcode == 'data_hidevariable':
             variable_id = block['fields']['VARIABLE'][1]
-            lines.append(f'        Data::hideVariable("{variable_id}");')
+            lines.append(f'        Data::hideVariable({cpp_str(variable_id)});')
         elif opcode == 'data_showvariable':
             variable_id = block['fields']['VARIABLE'][1]
-            lines.append(f'        Data::showVariable("{variable_id}");')
+            lines.append(f'        Data::showVariable({cpp_str(variable_id)});')
         elif opcode == 'data_addtolist':
-            list_name = block['fields']['LIST'][0]
+            list_id = block['fields']['LIST'][1]
             item = generate_cpp_expression(block['inputs']['ITEM'])
-            lines.append(f'        Data::addToList(target, "{list_name}", {item});')
+            lines.append(f'        Data::addToList(target, {cpp_str(list_id)}, {item});')
         elif opcode == 'data_deleteoflist':
-            list_name = block['fields']['LIST'][0]
+            list_id = block['fields']['LIST'][1]
             index = generate_cpp_expression(block['inputs']['INDEX'])
-            lines.append(f'        Data::deleteOfList(target, "{list_name}", {index});')
+            lines.append(f'        Data::deleteOfList(target, {cpp_str(list_id)}, {index});')
         elif opcode == 'data_deletealloflist':
-            list_name = block['fields']['LIST'][0]
-            lines.append(f'        Data::deleteAllOfList(target, "{list_name}");')
+            list_id = block['fields']['LIST'][1]
+            lines.append(f'        Data::deleteAllOfList(target, {cpp_str(list_id)});')
         elif opcode == 'data_insertatlist':
-            list_name = block['fields']['LIST'][0]
+            list_id = block['fields']['LIST'][1]
             index = generate_cpp_expression(block['inputs']['INDEX'])
             item = generate_cpp_expression(block['inputs']['ITEM'])
-            lines.append(f'        Data::insertAtList(target, "{list_name}", {index}, {item});')
+            lines.append(f'        Data::insertAtList(target, {cpp_str(list_id)}, {index}, {item});')
         elif opcode == 'data_replaceitemoflist':
-            list_name = block['fields']['LIST'][0]
+            list_id = block['fields']['LIST'][1]
             index = generate_cpp_expression(block['inputs']['INDEX'])
             item = generate_cpp_expression(block['inputs']['ITEM'])
-            lines.append(f'        Data::replaceItemOfList(target, "{list_name}", {index}, {item});')
+            lines.append(f'        Data::replaceItemOfList(target, {cpp_str(list_id)}, {index}, {item});')
         elif opcode == 'data_hidelist':
             list_id = block['fields']['LIST'][1]
-            lines.append(f'        Data::hideList("{list_id}");')
+            lines.append(f'        Data::hideList({cpp_str(list_id)});')
         elif opcode == 'data_showlist':
             list_id = block['fields']['LIST'][1]
-            lines.append(f'        Data::showList("{list_id}");')
+            lines.append(f'        Data::showList({cpp_str(list_id)});')
 
         # Procedures
         elif opcode == 'procedures_call':
@@ -350,9 +356,14 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
                         args.append(generate_cpp_expression(inp))
                     else:
                         args.append('false' if kind == '%b' else 'std::string("")')
-                lines.append(f'        Procedures::call(thread, {proc["fn_name"]}, {resume}, {{{", ".join(args)}}});')
+                warp = 'true' if proc.get('warp') else 'false'
+                lines.append(f'        Procedures::call(thread, {proc["fn_name"]}, {resume}, {{{", ".join(args)}}}, {warp});')
                 lines.append('        return ThreadStatus::RUNNING;')
                 lines.append(f'    case {resume}:')
+
+        # Pen
+        elif opcode == 'pen_stamp':
+            lines.append(f'        Pen::stamp(target);')
 
         else:
             lines.append(f'        // TODO: {opcode}')
