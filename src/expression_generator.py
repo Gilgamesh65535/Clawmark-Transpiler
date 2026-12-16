@@ -77,7 +77,7 @@ def generate_cpp_expression(block):
     elif opcode == 'sensing_loud':
         return 'Sensing::isLoud()'
     elif opcode == 'sensing_answer':
-        return 'Sensing::getAnswer()'
+        return 'Sensing::getAnswer(target)'
     elif opcode == 'sensing_username':
         return 'Sensing::getUsername()'
 

@@ -55,15 +55,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'        Motion::ifOnEdgeBounce(target);')
         elif opcode == 'motion_setrotationstyle':
             fields = block.get('fields', {})
-            inputs = block.get('inputs', {})
-            if 'ROTATION_STYLE' in fields:
-                style = fields['ROTATION_STYLE'][0]
-            elif 'ROTATION_STYLE' in inputs:
-                style_value = generate_cpp_expression(inputs['ROTATION_STYLE'])
-                lines.append(f'        Motion::setRotationStyle(target, {style_value});')
-                continue
-            else:
-                style = 'all around'
+            style = fields['STYLE'][0]
             style_enum = {
                 'all around': 'RotationStyle::ALL_AROUND',
                 'left-right': 'RotationStyle::LEFT_RIGHT',
@@ -229,7 +221,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append('                break;')
             lines.append('            }')
             lines.append(f'        thread.state = {loop_state};')
-            lines.append('        if (thread.warpShouldContinue()) continue;')  # warp mode: no yield between iterations
+            lines.append('        if (thread.warpShouldContinue()) continue;')  # Warp mode: no yield between iterations
             lines.append('        return ThreadStatus::YIELD;')
             lines.append(f'    case {after_state}:')
         elif opcode == 'control_repeat_until':
@@ -245,7 +237,23 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append('        }')
             lines += generate_cpp_statements(block['inputs'].get('SUBSTACK', []), all_blocks, state_counter, procedures)
             lines.append(f'        thread.state = {loop_state};')
-            lines.append('        if (thread.warpShouldContinue()) continue;')  # warp mode: no yield between iterations
+            lines.append('        if (thread.warpShouldContinue()) continue;')  # Warp mode: no yield between iterations
+            lines.append('        return ThreadStatus::YIELD;')
+            lines.append(f'    case {after_state}:')
+        elif opcode == 'control_while':  # The weirdest Scratch block. It doesn't show up in the editor, and its basically the opposite of repeat until
+            state_counter[0] += 1
+            loop_state = state_counter[0]
+            state_counter[0] += 1
+            after_state = state_counter[0]
+            condition = generate_cpp_expression(block['inputs']['CONDITION'])
+            lines.append(f'    case {loop_state}:')
+            lines.append(f'        if (!Cast::toBoolean({condition})) {{')
+            lines.append(f'            thread.state = {after_state};')
+            lines.append('            continue;')
+            lines.append('        }')
+            lines += generate_cpp_statements(block['inputs'].get('SUBSTACK', []), all_blocks, state_counter, procedures)
+            lines.append(f'        thread.state = {loop_state};')
+            lines.append('        if (thread.warpShouldContinue()) continue;')  # Warp mode: no yield between iterations
             lines.append('        return ThreadStatus::YIELD;')
             lines.append(f'    case {after_state}:')
         elif opcode == 'control_forever':
@@ -254,7 +262,7 @@ def generate_cpp_statements(blocks, all_blocks, state_counter, procedures):
             lines.append(f'    case {loop_state}:')
             lines += generate_cpp_statements(block['inputs'].get('SUBSTACK', []), all_blocks, state_counter, procedures)
             lines.append(f'        thread.state = {loop_state};')
-            lines.append('        if (thread.warpShouldContinue()) continue;')  # warp mode: no yield between iterations
+            lines.append('        if (thread.warpShouldContinue()) continue;')  # Warp mode: no yield between iterations
             lines.append('        return ThreadStatus::YIELD;')
         elif opcode == 'control_if':
             state_counter[0] += 1
