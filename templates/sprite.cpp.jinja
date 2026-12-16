@@ -15,6 +15,7 @@
 #include "blocks/Procedures.hpp"
 #include "blocks/Sensing.hpp"
 #include "blocks/Sound.hpp"
+#include "extensions/pen/Blocks.hpp"
 
 {% for declaration in procedure_declarations %}
 {{ declaration }}
@@ -34,14 +35,14 @@ static ThreadStatus Sprite{{ sprite_index }}_script{{ thread_index }}(Thread& th
 
 void registerSprite{{ sprite_index }}(Scene& scene) {
     auto def = std::make_unique<Sprite>();
-    def->name = "{{ target.name }}";
+    def->name = {{ target.name | cpp_str }};
 
     {% for costume in target.costumes %}
     def->costumes.push_back({
-        "{{ costume.name }}",
+        {{ costume.name | cpp_str }},
         {{ costume.bitmapResolution }},
-        "{{ costume.dataFormat }}",
-        "{{ costume.assetId }}",
+        {{ costume.dataFormat | cpp_str }},
+        {{ costume.assetId | cpp_str }},
         {{ costume.rotationCenterX }},
         {{ costume.rotationCenterY }}
     });
@@ -49,10 +50,10 @@ void registerSprite{{ sprite_index }}(Scene& scene) {
 
     {% for sound in target.sounds %}
     def->sounds.push_back({
-        "{{ sound.name }}",
-        "{{ sound.assetId }}",
-        "{{ sound.dataFormat }}",
-        "{{ sound.format }}",
+        {{ sound.name | cpp_str }},
+        {{ sound.assetId | cpp_str }},
+        {{ sound.dataFormat | cpp_str }},
+        {{ sound.format | cpp_str }},
         {{ sound.rate }},
         {{ sound.sampleCount }}
     });
@@ -62,15 +63,15 @@ void registerSprite{{ sprite_index }}(Scene& scene) {
 
     // Set up variables and lists
     {% for var_id, var_data in target.variables.items() %}
-    inst->variables.emplace("{{ var_id }}",
-        Variable("{{ var_id }}", "{{ var_data[0] }}", "", false));  // Final arg is isCloud, currently always false for now
-    inst->variables.at("{{ var_id }}").value = {{ value_to_cpp(var_data[1]) }};
+    inst->variables.emplace({{ var_id | cpp_str }},
+        Variable({{ var_id | cpp_str }}, {{ var_data[0] | cpp_str }}, "", false));  // Final arg is isCloud, currently always false for now
+    inst->variables.at({{ var_id | cpp_str }}).value = {{ value_to_cpp(var_data[1]) }};
     {% endfor %}
     {% for list_id, list_data in target.lists.items() %}
-    inst->variables.emplace("{{ list_id }}",
-        Variable("{{ list_id }}", "{{ list_data[0] }}", "list", false));
+    inst->variables.emplace({{ list_id | cpp_str }},
+        Variable({{ list_id | cpp_str }}, {{ list_data[0] | cpp_str }}, "list", false));
     {% for item in list_data[1] %}
-    std::get<std::vector<std::any>>(inst->variables.at("{{ list_id }}").value).push_back({{ value_to_cpp(item) }});
+    std::get<std::vector<std::any>>(inst->variables.at({{ list_id | cpp_str }}).value).push_back({{ value_to_cpp(item) }});
     {% endfor %}
     {% endfor %}
 
